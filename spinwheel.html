@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Spin the Wheel</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: #1a1a2e;
+      font-family: 'Segoe UI', sans-serif;
+      color: #eee;
+    }
+
+    h1 {
+      font-size: 2.2rem;
+      margin-bottom: 1.5rem;
+      letter-spacing: 2px;
+      color: #f5a623;
+    }
+
+    #wheel-container {
+      position: relative;
+      width: 420px;
+      height: 420px;
+      margin-bottom: 1.5rem;
+    }
+
+    #wheel {
+      width: 100%;
+      height: 100%;
+      border-radius: 50%;
+      box-shadow: 0 0 30px rgba(245, 166, 35, 0.4), 0 0 60px rgba(245,166,35,0.1);
+      transition: transform 4s cubic-bezier(0.17, 0.67, 0.12, 1);
+    }
+
+    /* Pointer arrow on top */
+    #pointer {
+      position: absolute;
+      top: -18px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 0;
+      height: 0;
+      border-left: 18px solid transparent;
+      border-right: 18px solid transparent;
+      border-top: 36px solid #e94560;
+      filter: drop-shadow(0 2px 6px rgba(0,0,0,0.5));
+      z-index: 10;
+    }
+
+    /* Center circle */
+    #center {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: 52px;
+      height: 52px;
+      border-radius: 50%;
+      background: #1a1a2e;
+      border: 4px solid #f5a623;
+      z-index: 10;
+    }
+
+    #spin-btn {
+      padding: 0.9rem 3rem;
+      font-size: 1.2rem;
+      font-weight: bold;
+      border: none;
+      border-radius: 50px;
+      background: linear-gradient(135deg, #e94560, #f5a623);
+      color: #fff;
+      cursor: pointer;
+      letter-spacing: 1px;
+      box-shadow: 0 4px 20px rgba(233, 69, 96, 0.4);
+      transition: transform 0.15s, box-shadow 0.15s;
+    }
+
+    #spin-btn:hover:not(:disabled) {
+      transform: scale(1.06);
+      box-shadow: 0 6px 28px rgba(233, 69, 96, 0.6);
+    }
+
+    #spin-btn:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+
+    #result {
+      margin-top: 1.5rem;
+      font-size: 1.6rem;
+      font-weight: bold;
+      color: #f5a623;
+      min-height: 2.4rem;
+      letter-spacing: 1px;
+      text-align: center;
+      animation: none;
+    }
+
+    #result.show {
+      animation: pop 0.4s ease;
+    }
+
+    @keyframes pop {
+      0%   { transform: scale(0.7); opacity: 0; }
+      70%  { transform: scale(1.15); }
+      100% { transform: scale(1); opacity: 1; }
+    }
+  </style>
+</head>
+<body>
+  <h1>🍔 Where Are We Eating?</h1>
+
+  <div id="wheel-container">
+    <div id="pointer"></div>
+    <canvas id="wheel" width="420" height="420"></canvas>
+    <div id="center"></div>
+  </div>
+
+  <button id="spin-btn">SPIN</button>
+  <div id="result"></div>
+
+  <script>
+    const options = [
+      "In-N-Out",
+      "McDonald's",
+      "SRG",
+      "The Habit",
+      "Pepian"
+    ];
+
+    const colors = [
+      "#e94560",
+      "#f5a623",
+      "#4ecdc4",
+      "#a29bfe",
+      "#55efc4"
+    ];
+
+    const canvas = document.getElementById('wheel');
+    const ctx = canvas.getContext('2d');
+    const btn = document.getElementById('spin-btn');
+    const resultEl = document.getElementById('result');
+
+    const NUM = options.length;
+    const ARC = (2 * Math.PI) / NUM;
+    const R = canvas.width / 2;
+
+    let currentAngle = 0;
+
+    function drawWheel(angle) {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      for (let i = 0; i < NUM; i++) {
+        const start = angle + i * ARC;
+        const end = start + ARC;
+
+        // Slice
+        ctx.beginPath();
+        ctx.moveTo(R, R);
+        ctx.arc(R, R, R - 4, start, end);
+        ctx.closePath();
+        ctx.fillStyle = colors[i];
+        ctx.fill();
+        ctx.strokeStyle = '#1a1a2e';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+
+        // Label
+        ctx.save();
+        ctx.translate(R, R);
+        ctx.rotate(start + ARC / 2);
+        ctx.textAlign = 'right';
+        ctx.fillStyle = '#fff';
+        ctx.font = 'bold 18px Segoe UI';
+        ctx.shadowColor = 'rgba(0,0,0,0.5)';
+        ctx.shadowBlur = 4;
+        ctx.fillText(options[i], R - 20, 6);
+        ctx.restore();
+      }
+    }
+
+    drawWheel(currentAngle);
+
+    let spinning = false;
+    let totalRotation = currentAngle;
+
+    btn.addEventListener('click', () => {
+      if (spinning) return;
+      spinning = true;
+      btn.disabled = true;
+      resultEl.textContent = '';
+      resultEl.classList.remove('show');
+
+      const extraSpins = (5 + Math.floor(Math.random() * 5)) * 2 * Math.PI;
+      const randomStop = Math.random() * 2 * Math.PI;
+      const targetRotation = totalRotation + extraSpins + randomStop;
+
+      const duration = 4000;
+      const start = performance.now();
+      const startAngle = totalRotation;
+
+      function easeOut(t) {
+        return 1 - Math.pow(1 - t, 4);
+      }
+
+      function animate(now) {
+        const elapsed = now - start;
+        const t = Math.min(elapsed / duration, 1);
+        const angle = startAngle + (targetRotation - startAngle) * easeOut(t);
+        drawWheel(angle);
+
+        if (t < 1) {
+          requestAnimationFrame(animate);
+        } else {
+          totalRotation = targetRotation;
+          spinning = false;
+          btn.disabled = false;
+
+          // Figure out which slice the pointer (top = -PI/2 from center) landed on
+          const normalized = ((totalRotation % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+          // Pointer is at top (270 deg = 3PI/2 in standard, but we rotate from -PI/2)
+          const pointerAngle = (2 * Math.PI - normalized + 3 * Math.PI / 2) % (2 * Math.PI);
+          const winner = Math.floor(pointerAngle / ARC) % NUM;
+
+          resultEl.textContent = `🎉 ${options[winner]}!`;
+          resultEl.classList.add('show');
+        }
+      }
+
+      requestAnimationFrame(animate);
+    });
+  </script>
+</body>
+</html>

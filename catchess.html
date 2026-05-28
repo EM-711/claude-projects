@@ -1,0 +1,560 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Cat Chess</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: #1a1a2e;
+      font-family: 'Segoe UI', sans-serif;
+      color: #eee;
+      padding: 16px;
+    }
+
+    h1 { font-size: 2rem; color: #f5a623; letter-spacing: 2px; margin-bottom: 6px; }
+
+    #status {
+      font-size: 1.05rem;
+      color: #a8dadc;
+      min-height: 1.6rem;
+      margin-bottom: 10px;
+    }
+
+    #game-area { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+
+    .captured-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 2px;
+      min-height: 28px;
+      width: 496px;
+      align-items: center;
+      padding: 2px 4px;
+    }
+
+    .cap { font-size: 18px; }
+
+    #board-wrap { display: flex; gap: 4px; align-items: flex-start; }
+
+    .ranks {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-around;
+      height: 496px;
+      font-size: 12px;
+      color: #888;
+      padding: 0 2px;
+      text-align: center;
+      width: 14px;
+    }
+
+    .files {
+      display: flex;
+      justify-content: space-around;
+      width: 496px;
+      font-size: 12px;
+      color: #888;
+      padding: 3px 0 0;
+    }
+
+    #board {
+      display: grid;
+      grid-template-columns: repeat(8, 62px);
+      grid-template-rows: repeat(8, 62px);
+      border: 3px solid #f5a623;
+      border-radius: 4px;
+      overflow: hidden;
+      box-shadow: 0 0 30px rgba(245,166,35,0.35);
+    }
+
+    .cell {
+      width: 62px; height: 62px;
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      cursor: pointer;
+      position: relative;
+      user-select: none;
+      transition: filter 0.1s;
+    }
+
+    .cell.light { background: #f0d9b5; }
+    .cell.dark  { background: #b58863; }
+    .cell:hover { filter: brightness(1.08); }
+
+    .cell.selected    { background: #f6f669 !important; }
+    .cell.last-from,
+    .cell.last-to     { filter: brightness(1.18); }
+    .cell.in-check    { background: rgba(220, 50, 50, 0.85) !important; }
+
+    /* valid-move dot (empty squares) */
+    .cell.can-move::after {
+      content: '';
+      position: absolute;
+      width: 28%;
+      height: 28%;
+      border-radius: 50%;
+      background: rgba(0,0,0,0.22);
+      pointer-events: none;
+    }
+
+    /* valid-capture ring (occupied squares) */
+    .cell.can-capture::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border-radius: 0;
+      box-shadow: inset 0 0 0 5px rgba(0,0,0,0.28);
+      background: rgba(180, 40, 40, 0.25);
+      pointer-events: none;
+    }
+
+    .piece { display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1; pointer-events: none; }
+    .piece .cat   { font-size: 26px; }
+    .piece .badge { font-size: 13px; margin-top: -2px; }
+
+    #controls { margin-top: 10px; display: flex; gap: 12px; }
+
+    button {
+      padding: 0.6rem 1.6rem;
+      font-size: 0.95rem;
+      border: none; border-radius: 8px;
+      background: #e94560; color: #fff;
+      cursor: pointer;
+      transition: background 0.2s, transform 0.1s;
+    }
+    button:hover { background: #c73652; transform: scale(1.04); }
+
+    /* Promotion modal */
+    #promo-modal {
+      display: none; position: fixed;
+      inset: 0; background: rgba(0,0,0,0.75);
+      align-items: center; justify-content: center; z-index: 100;
+    }
+    #promo-modal.show { display: flex; }
+    #promo-box {
+      background: #16213e; border: 2px solid #f5a623;
+      border-radius: 14px; padding: 28px; text-align: center;
+    }
+    #promo-box h2 { color: #f5a623; margin-bottom: 18px; font-size: 1.2rem; }
+    #promo-pieces { display: flex; gap: 14px; }
+    .promo-btn {
+      background: #0f3460; border: 2px solid #555;
+      border-radius: 10px; padding: 14px 18px;
+      cursor: pointer; display: flex; flex-direction: column;
+      align-items: center; gap: 4px;
+      transition: border-color 0.2s, background 0.2s;
+      color: white;
+    }
+    .promo-btn:hover { border-color: #f5a623; background: #1a3a6e; }
+    .promo-btn .pc { font-size: 28px; }
+    .promo-btn .pl { font-size: 11px; color: #bbb; }
+  </style>
+</head>
+<body>
+
+<h1>🐱 Cat Chess 🐱</h1>
+<div id="status">White 😸 to move</div>
+
+<div id="game-area">
+  <div class="captured-row" id="cap-top"></div>
+
+  <div id="board-wrap">
+    <div class="ranks" id="ranks"></div>
+    <div>
+      <div id="board"></div>
+      <div class="files" id="files"></div>
+    </div>
+  </div>
+
+  <div class="captured-row" id="cap-bot"></div>
+</div>
+
+<div id="controls">
+  <button id="new-btn">New Game</button>
+</div>
+
+<div id="promo-modal">
+  <div id="promo-box">
+    <h2>Promote Pawn</h2>
+    <div id="promo-pieces"></div>
+  </div>
+</div>
+
+<script>
+// ─── Piece helpers ────────────────────────────────────────────────────────────
+const pc = p => p ? p[0] : null;          // color: 'w' | 'b'
+const pt = p => p ? p[1] : null;          // type:  'K'|'Q'|'R'|'B'|'N'|'P'
+
+const CAT   = { w: '😸', b: '😾' };
+const BADGE = { K:'👑', Q:'✨', R:'🏰', B:'🪄', N:'🐴', P:'🐾' };
+const NAME  = { K:'King', Q:'Queen', R:'Rook', B:'Bishop', N:'Knight', P:'Pawn' };
+
+// ─── Board helpers ────────────────────────────────────────────────────────────
+const clone  = b => b.map(r => [...r]);
+const inBnd  = (r,c) => r>=0 && r<8 && c>=0 && c<8;
+
+const INIT = [
+  ['bR','bN','bB','bQ','bK','bB','bN','bR'],
+  ['bP','bP','bP','bP','bP','bP','bP','bP'],
+  [0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0],
+  [0,0,0,0,0,0,0,0],[0,0,0,0,0,0,0,0],
+  ['wP','wP','wP','wP','wP','wP','wP','wP'],
+  ['wR','wN','wB','wQ','wK','wB','wN','wR'],
+];
+
+// ─── Move generation ──────────────────────────────────────────────────────────
+// castleOk=false prevents recursion inside isAttacked
+function rawMoves(board, r, c, ep, castling, castleOk=true) {
+  const p = board[r][c];
+  if (!p) return [];
+  const col = pc(p), t = pt(p), opp = col==='w'?'b':'w';
+  const moves = [];
+
+  const tryAdd = (tr, tc) => {
+    if (!inBnd(tr,tc)) return false;
+    const tgt = board[tr][tc];
+    if (tgt && pc(tgt)===col) return false;
+    moves.push([tr,tc]);
+    return !tgt; // true = square empty, can keep sliding
+  };
+
+  if (t==='P') {
+    const d = col==='w' ? -1 : 1, startR = col==='w' ? 6 : 1;
+    if (inBnd(r+d,c) && !board[r+d][c]) {
+      moves.push([r+d,c]);
+      if (r===startR && !board[r+2*d][c]) moves.push([r+2*d,c]);
+    }
+    for (const dc of [-1,1]) {
+      const tr=r+d, tc=c+dc;
+      if (!inBnd(tr,tc)) continue;
+      if (board[tr][tc] && pc(board[tr][tc])===opp) moves.push([tr,tc]);
+      if (ep && ep[0]===tr && ep[1]===tc) moves.push([tr,tc]);
+    }
+  }
+
+  if (t==='N') {
+    for (const [dr,dc] of [[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]])
+      tryAdd(r+dr, c+dc);
+  }
+
+  if (t==='B' || t==='Q') {
+    for (const [dr,dc] of [[-1,-1],[-1,1],[1,-1],[1,1]])
+      for (let i=1;i<8;i++) { if (!tryAdd(r+dr*i,c+dc*i)) break; }
+  }
+
+  if (t==='R' || t==='Q') {
+    for (const [dr,dc] of [[-1,0],[1,0],[0,-1],[0,1]])
+      for (let i=1;i<8;i++) { if (!tryAdd(r+dr*i,c+dc*i)) break; }
+  }
+
+  if (t==='K') {
+    for (const [dr,dc] of [[-1,-1],[-1,0],[-1,1],[0,-1],[0,1],[1,-1],[1,0],[1,1]])
+      tryAdd(r+dr, c+dc);
+
+    if (castleOk) {
+      const kr = col==='w' ? 7 : 0;
+      if (r===kr && c===4) {
+        // Kingside
+        if (castling[col+'K'] && !board[kr][5] && !board[kr][6]
+            && !isAtt(board,kr,4,opp) && !isAtt(board,kr,5,opp) && !isAtt(board,kr,6,opp))
+          moves.push([kr,6]);
+        // Queenside
+        if (castling[col+'Q'] && !board[kr][3] && !board[kr][2] && !board[kr][1]
+            && !isAtt(board,kr,4,opp) && !isAtt(board,kr,3,opp) && !isAtt(board,kr,2,opp))
+          moves.push([kr,2]);
+      }
+    }
+  }
+  return moves;
+}
+
+function isAtt(board, r, c, byCol) {
+  for (let row=0;row<8;row++)
+    for (let col=0;col<8;col++) {
+      const p = board[row][col];
+      if (p && pc(p)===byCol)
+        if (rawMoves(board,row,col,null,null,false).some(([mr,mc])=>mr===r&&mc===c))
+          return true;
+    }
+  return false;
+}
+
+function findKing(board, col) {
+  for (let r=0;r<8;r++)
+    for (let c=0;c<8;c++)
+      if (board[r][c]===col+'K') return [r,c];
+  return [0,0];
+}
+
+function inCheck(board, col) {
+  const [kr,kc] = findKing(board, col);
+  return isAtt(board, kr, kc, col==='w'?'b':'w');
+}
+
+function legalMoves(board, r, c, ep, castling) {
+  const p = board[r][c];
+  if (!p) return [];
+  const col = pc(p), t = pt(p);
+  return rawMoves(board,r,c,ep,castling,true).filter(([tr,tc]) => {
+    const b2 = clone(board);
+    // En passant: remove captured pawn
+    if (t==='P' && ep && tr===ep[0] && tc===ep[1])
+      b2[col==='w' ? tr+1 : tr-1][tc] = 0;
+    // Castling: move rook in simulation
+    if (t==='K' && Math.abs(tc-c)===2) {
+      const rC = tc>c?7:0, rT = tc>c?5:3;
+      b2[r][rT] = b2[r][rC]; b2[r][rC] = 0;
+    }
+    b2[tr][tc] = p; b2[r][c] = 0;
+    return !inCheck(b2, col);
+  });
+}
+
+function anyLegal(board, col, ep, castling) {
+  for (let r=0;r<8;r++)
+    for (let c=0;c<8;c++)
+      if (board[r][c] && pc(board[r][c])===col)
+        if (legalMoves(board,r,c,ep,castling).length) return true;
+  return false;
+}
+
+function applyMove(board, castling, ep, fr, fc, tr, tc, promo='Q') {
+  const b2 = clone(board), c2 = {...castling};
+  const p = b2[fr][fc], col = pc(p), t = pt(p);
+  let captured = b2[tr][tc] || null, newEp = null;
+
+  // En passant capture
+  if (t==='P' && ep && tr===ep[0] && tc===ep[1]) {
+    const cR = col==='w' ? tr+1 : tr-1;
+    captured = b2[cR][tc]; b2[cR][tc] = 0;
+  }
+
+  // Set new en passant target
+  if (t==='P' && Math.abs(tr-fr)===2) newEp = [(fr+tr)/2, fc];
+
+  // Castling: move rook + revoke rights
+  if (t==='K') {
+    if (Math.abs(tc-fc)===2) {
+      const rC = tc>fc?7:0, rT = tc>fc?5:3;
+      b2[fr][rT] = b2[fr][rC]; b2[fr][rC] = 0;
+    }
+    c2[col+'K'] = false; c2[col+'Q'] = false;
+  }
+
+  // Rook move revokes castling right
+  if (t==='R') {
+    if (fr===7&&fc===0) c2['wQ']=false;
+    if (fr===7&&fc===7) c2['wK']=false;
+    if (fr===0&&fc===0) c2['bQ']=false;
+    if (fr===0&&fc===7) c2['bK']=false;
+  }
+
+  // Capturing a corner rook revokes its right
+  if (tr===7&&tc===0) c2['wQ']=false;
+  if (tr===7&&tc===7) c2['wK']=false;
+  if (tr===0&&tc===0) c2['bQ']=false;
+  if (tr===0&&tc===7) c2['bK']=false;
+
+  // Move piece (with optional promotion)
+  b2[tr][tc] = (t==='P' && (tr===0||tr===7)) ? col+promo : p;
+  b2[fr][fc] = 0;
+
+  return { board:b2, castling:c2, ep:newEp, captured };
+}
+
+// ─── Game state ───────────────────────────────────────────────────────────────
+let board, turn, ep, castling, selected, validCache;
+let capW, capB, lastMove, gameOver, pendingPromo;
+
+function initGame() {
+  board    = INIT.map(r=>[...r]);
+  turn     = 'w';
+  ep       = null;
+  castling = { wK:true, wQ:true, bK:true, bQ:true };
+  selected = null;
+  validCache  = [];
+  capW = []; capB = [];
+  lastMove    = null;
+  gameOver    = false;
+  pendingPromo = null;
+  render();
+}
+
+// ─── Rendering ────────────────────────────────────────────────────────────────
+const boardEl  = document.getElementById('board');
+const statusEl = document.getElementById('status');
+const capTop   = document.getElementById('cap-top');
+const capBot   = document.getElementById('cap-bot');
+
+function render() {
+  renderBoard();
+  renderCaptured();
+  if (!gameOver) updateStatus();
+}
+
+function renderBoard() {
+  boardEl.innerHTML = '';
+  const checkKing = (!gameOver && inCheck(board, turn)) ? findKing(board, turn) : null;
+
+  for (let r=0;r<8;r++) {
+    for (let c=0;c<8;c++) {
+      const cell = document.createElement('div');
+      cell.className = 'cell ' + ((r+c)%2===0 ? 'light':'dark');
+
+      if (lastMove) {
+        if (r===lastMove[0]&&c===lastMove[1]) cell.classList.add('last-from');
+        if (r===lastMove[2]&&c===lastMove[3]) cell.classList.add('last-to');
+      }
+      if (selected && selected[0]===r && selected[1]===c) cell.classList.add('selected');
+      if (checkKing && checkKing[0]===r && checkKing[1]===c) cell.classList.add('in-check');
+
+      const isValid = validCache.some(([tr,tc])=>tr===r&&tc===c);
+      if (isValid) {
+        cell.classList.add(board[r][c] ? 'can-capture' : 'can-move');
+      }
+
+      const p = board[r][c];
+      if (p) {
+        const div = document.createElement('div');
+        div.className = 'piece';
+        div.innerHTML = `<div class="cat">${CAT[pc(p)]}</div><div class="badge">${BADGE[pt(p)]}</div>`;
+        cell.appendChild(div);
+      }
+
+      cell.addEventListener('click', ()=>handleClick(r,c));
+      boardEl.appendChild(cell);
+    }
+  }
+}
+
+function renderCaptured() {
+  capTop.innerHTML = capW.map(p=>`<span class="cap">${CAT[pc(p)]}${BADGE[pt(p)]}</span>`).join('');
+  capBot.innerHTML = capB.map(p=>`<span class="cap">${CAT[pc(p)]}${BADGE[pt(p)]}</span>`).join('');
+}
+
+function updateStatus() {
+  const name = turn==='w' ? 'White 😸' : 'Black 😾';
+  const chk  = inCheck(board, turn) ? ' — Check! ⚠️' : '';
+  statusEl.textContent = `${name} to move${chk}`;
+}
+
+// ─── Interaction ─────────────────────────────────────────────────────────────
+function handleClick(r, c) {
+  if (gameOver || pendingPromo) return;
+  const p = board[r][c];
+
+  if (selected) {
+    const [sr,sc] = selected;
+
+    if (validCache.some(([tr,tc])=>tr===r&&tc===c)) {
+      doMove(sr, sc, r, c);
+      return;
+    }
+
+    if (p && pc(p)===turn) {
+      selected = [r,c];
+      validCache = legalMoves(board,r,c,ep,castling);
+      renderBoard();
+      return;
+    }
+
+    selected = null; validCache = [];
+    renderBoard();
+    return;
+  }
+
+  if (p && pc(p)===turn) {
+    selected = [r,c];
+    validCache = legalMoves(board,r,c,ep,castling);
+    renderBoard();
+  }
+}
+
+function doMove(fr, fc, tr, tc) {
+  const p = board[fr][fc];
+  if (pt(p)==='P' && (tr===0||tr===7)) {
+    pendingPromo = {fr,fc,tr,tc};
+    showPromoModal(pc(p));
+    return;
+  }
+  commitMove(fr, fc, tr, tc, 'Q');
+}
+
+function commitMove(fr, fc, tr, tc, promo) {
+  const res = applyMove(board, castling, ep, fr, fc, tr, tc, promo);
+  board    = res.board;
+  castling = res.castling;
+  ep       = res.ep;
+
+  if (res.captured) {
+    (turn==='w' ? capW : capB).push(res.captured);
+  }
+
+  lastMove = [fr,fc,tr,tc];
+  selected = null; validCache = [];
+  turn = turn==='w'?'b':'w';
+
+  if (!anyLegal(board, turn, ep, castling)) {
+    gameOver = true;
+    const winner = turn==='w' ? 'Black 😾' : 'White 😸';
+    statusEl.textContent = inCheck(board,turn)
+      ? `Checkmate! ${winner} wins! 🎉`
+      : 'Stalemate — Draw! 🤝';
+  } else {
+    updateStatus();
+  }
+
+  render();
+}
+
+// ─── Promotion modal ──────────────────────────────────────────────────────────
+function showPromoModal(col) {
+  const modal = document.getElementById('promo-modal');
+  const list  = document.getElementById('promo-pieces');
+  list.innerHTML = '';
+  ['Q','R','B','N'].forEach(t => {
+    const btn = document.createElement('div');
+    btn.className = 'promo-btn';
+    btn.innerHTML = `<div class="pc">${CAT[col]}${BADGE[t]}</div><div class="pl">${NAME[t]}</div>`;
+    btn.onclick = () => {
+      modal.classList.remove('show');
+      const {fr,fc,tr,tc} = pendingPromo;
+      pendingPromo = null;
+      commitMove(fr,fc,tr,tc,t);
+    };
+    list.appendChild(btn);
+  });
+  modal.classList.add('show');
+}
+
+// ─── Board labels ─────────────────────────────────────────────────────────────
+function setupLabels() {
+  const ranks = document.getElementById('ranks');
+  for (let r=8;r>=1;r--) {
+    const d = document.createElement('div');
+    d.textContent = r;
+    ranks.appendChild(d);
+  }
+  const files = document.getElementById('files');
+  'abcdefgh'.split('').forEach(f => {
+    const d = document.createElement('div');
+    d.textContent = f;
+    files.appendChild(d);
+  });
+}
+
+// ─── Boot ─────────────────────────────────────────────────────────────────────
+document.getElementById('new-btn').addEventListener('click', initGame);
+setupLabels();
+initGame();
+</script>
+</body>
+</html>
